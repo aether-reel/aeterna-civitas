@@ -13,7 +13,7 @@
   "thumbnailUrl": "https://aether-reel.web.app/media/aeterna-civitas/poster.webp",
   "liveUrl": "https://aether-reel.web.app/aeterna-civitas/",
   "driveUrl": "",
-  "repoUrl": "",
+  "repoUrl": "https://github.com/aether-reel/aeterna-civitas",
   "techStack": [
     "TypeScript",
     "Three.js",
