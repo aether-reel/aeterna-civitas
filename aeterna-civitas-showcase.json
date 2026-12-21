@@ -1,0 +1,87 @@
+{
+  "title": "AETERNA – Chronik der Menschheit",
+  "slug": "aeterna-civitas",
+  "tagline": "3D-Echtzeit-Strategie & Menschheitssimulation im Browser – von der Altsteinzeit bis zur Aufklärung in WebGL2 mit 22 maßgeschneiderten Blender-5.3-GLBs.",
+  "description": "AETERNA – Chronik der Menschheit ist ein direkt im Browser spielbares 3D-Echtzeit-Strategiespiel und eine lebendige Menschheitssimulation: Führe deinen Stamm („Bund des Nordlichts“) von den ersten Lagerfeuern der Altsteinzeit (12.000 v. Chr.) über Jungsteinzeit, Bronzezeit und Eisenzeit bis ins Zeitalter der Aufklärung (1.700 n. Chr.) und vollende das Monument der Menschheit.\n\nSteuerung direkt im Browser:\n• WASD / Pfeiltasten: Kamera bewegen · Mausrad: Panorama-Zoom\n• Rechte Maustaste ziehen oder Q & E: Landkarte frei um ihre Achse drehen\n• Linksklick / Rahmen ziehen: Einheiten, Gebäude oder Rohstoffe auswählen\n• Rechtsklick: Bewegen in Formation, Rohstoffe sammeln, Felder bestellen, bauen, jagen, forschen oder angreifen\n• Leertaste: Zurück zum Dorfzentrum springen\n\n1. Spielmechanik & lebendige Simulation:\n• 5 historische Epochen mit sichtbarem Architektur-Aufstieg (Altsteinzeit → Jungsteinzeit → Bronzezeit → Eisenzeit → Aufklärung)\n• Individuell benannte Menschen (Ayla, Korin, Mira …) mit Nahrungsbedarf, Moral/Wohlstand, natürlichem Bevölkerungswachstum, Auto-Arbeit und wählbarem Zivilisations-Fokus\n• 10 Gebäudetypen (Dorfzentrum, Behausung, Lagerstätte, Ackerfeld, Kaserne, Heiligtum, Wachturm, Schmiede, Handelsmarkt, Monument der Menschheit)\n• 6 Einheitentypen (Dorfbewohner, Späher, Speerkämpfer, Bogenschütze, Schwertkämpfer, heilender Gelehrter) sowie jagdbare Wildtiere (6-Ender-Hirsche & Wölfe)\n• 12 erforschbare Kultur- und Militärtechnologien, Marktplatz-Ressourcentausch, klickbare Ereignis-Chronik sowie Diplomatie, Handelsrouten und Krieg mit zwei KI-Reichen („Stamm der Roten Sonne“ & „Goldene Dynastie“)\n\n2. 2026-WebGL2-Grafik & Performance-Architektur:\n• Three.js + WebGL2 mit 4× MSAA Half-Float HDR, ACES Filmic Tone Mapping, UnrealBloomPass, PMREM-Umgebungsreflexionen und 3 Qualitätsstufen (Ultra / Hoch / Perf)\n• Eigener Multi-Splat-Terrain-Shader (prozedurale 512×512 PBR-Albedo- & Normal-Maps ohne Kachelung, ziehende Wolkenschatten, gestempeltes Contact Ambient Occlusion und dynamisches Wegenetz)\n• Physikalischer Beer-Lambert-Wassershader mit Tiefenabsorption, Kaustiken, Fresnel-Himmelsreflexion und Uferschaum\n• 16.000 GPU-instanziierte, im Wind wiegende Grashalme, weicher Echtzeit-Fog-of-War, dynamischer Tag/Nacht-Zyklus mit nachts leuchtenden Fenstern und Feuern\n• Zero-GC-Simulationskern mit Spatial-Grid-Nachbarschaftssuche, A*-Pathfinding, analytischem Heightfield-Raycasting, GPU-Instancing für bis zu 600 Einheiten und prozeduraler Web-Audio-Klangsynthese\n\n3. Reproduzierbare Headless-Blender-5.3-Asset-Pipeline:\nAlle 22 3D-Modelle (4,26 MB gesamt) wurden ohne externe Downloads vollautomatisch per Python-Skript im lokalen Blender 5.3.1 modelliert, mit prozeduralen NumPy-PBR-Texturen gebacken und als kompakte .glb-Dateien exportiert:\n• 14 Architektur-Modelle inkl. Epochen-Varianten, Fraktions-Bannern und Emissive-Glow-Meshes\n• Modulares Charakter-Rig (human_parts.glb mit 17 GPU-instanziierten Körper-, Rüstungs- und Waffenteilen)\n• Filigrane Wildtiere & Natur-Assets (Hirsch, Wolf, Eiche, Kiefer, Felsformation, Erzader, Beerenstrauch)",
+  "category": "web-app",
+  "status": "published",
+  "featured": true,
+  "year": 2026,
+  "runtime": "",
+  "youtubeId": "",
+  "youtubeUrl": "",
+  "thumbnailUrl": "https://aether-reel.web.app/media/aeterna-civitas/poster.webp",
+  "liveUrl": "https://aether-reel.web.app/aeterna-civitas/",
+  "driveUrl": "",
+  "repoUrl": "",
+  "techStack": [
+    "TypeScript",
+    "Three.js",
+    "WebGL2",
+    "GLSL Shaders",
+    "Blender 5.3",
+    "Python / BMesh",
+    "glTF / GLB",
+    "Web Audio API",
+    "Vite",
+    "Firebase Hosting"
+  ],
+  "tags": [
+    "rts",
+    "menschheitssimulation",
+    "webgl2",
+    "threejs",
+    "blender",
+    "3d-game",
+    "strategie",
+    "epochen",
+    "web-app",
+    "deutsch"
+  ],
+  "assets": [
+    {
+      "label": "3D-Asset- & Engine-Übersicht (2×2 Showcase Sheet)",
+      "type": "Bild / WebP (1920×1080)",
+      "url": "https://aether-reel.web.app/media/aeterna-civitas/asset-sheet.webp",
+      "size": "246 KB",
+      "sha256": "ba4a8f8b4577c203d515b8655f2159858c645657aa8e0142b33737f8550a2166",
+      "notes": "Übersicht aus Golden-Hour-Diorama, Live-WebGL2-HUD, modularen Einheiten und Epochen-Architektur."
+    },
+    {
+      "label": "Hero-Poster · Golden-Hour-Diorama",
+      "type": "Bild / WebP (1920×1080)",
+      "url": "https://aether-reel.web.app/media/aeterna-civitas/poster.webp",
+      "size": "140 KB",
+      "sha256": "06c19dcb834d9b83d9259b688a277cf20dd9271ffce3d222401ff35879c8a067",
+      "notes": "Cycles-Render aus den 22 prozedural in Blender 5.3 erzeugten Original-GLB-Modellen."
+    }
+  ],
+  "prompts": [
+    {
+      "title": "Prompt 1 · Spielkonzept & Performance-Anspruch",
+      "tool": "Gemini Carbon",
+      "prompt": "Lass uns ein Game wie Age of Empires bauen. Eine Menschheitssimulation sozusagen. Maximal beeindruckende Grafik bei gleichzeitig hoher Performance."
+    },
+    {
+      "title": "Prompt 2 · 2026-Grafik- & UI-Overhaul",
+      "tool": "Gemini Carbon",
+      "prompt": "1. viel zu klobig. Da waren die Spiele Anfang der 2000er deutlich schöner. Wir schreiben aber 2026"
+    },
+    {
+      "title": "Prompt 3 · Maßgeschneiderte Blender-5.3-GLB-Pipeline",
+      "tool": "Gemini Carbon",
+      "prompt": "maßgeschneiderte .glb-Modelle einbinden."
+    },
+    {
+      "title": "Prompt 4 · Filigrane Figuren & Wildtiere",
+      "tool": "Gemini Neon",
+      "prompt": "Also, sieht schon etwas besser aus. Die Figuren dürfen aber gerne auch noch deutlich filigraner werden."
+    },
+    {
+      "title": "Prompt 5 · Freie Kameradrehung per rechter Maustaste",
+      "tool": "Gemini Neon",
+      "prompt": "Ich würde gerne mit der gedrückten rechten Maustaste die Landkarte um ihre Achse drehen können"
+    }
+  ],
+  "isExample": false
+}
