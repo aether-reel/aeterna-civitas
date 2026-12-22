@@ -7,6 +7,7 @@ import {
   WATER_LEVEL,
   WORLD_SIZE,
 } from '../core/Config';
+import { base64ToBytes, bytesToBase64 } from '../core/Base64';
 import { clamp, dist2D, distSq2D, lerp, SeededRandom } from '../core/MathUtils';
 import {
   Building,
@@ -60,6 +61,29 @@ export interface SimEvent {
   factionId?: number;
 }
 
+/** Serializable, JSON-safe snapshot of the full simulation state. */
+export interface WorldSnapshot {
+  seed: number;
+  simTime: number;
+  currentYear: number;
+  victory: VictoryState;
+  sandboxContinue: boolean;
+  nextId: number;
+  fogTimer: number;
+  rateTimer: number;
+  rngState: number;
+  factions: Array<Omit<Faction, 'researchedTechs'> & { researchedTechs: string[] }>;
+  units: Unit[];
+  buildings: Building[];
+  nodes: ResourceNode[];
+  wildlife: Wildlife[];
+  chronicle: ChronicleEntry[];
+  /** fogState (Uint8, 0..2) as base64 */
+  fog: string;
+  /** terrain.roadMask quantized to Uint8 (0..255) as base64 */
+  roads: string;
+}
+
 export class WorldState {
   public readonly seed: number;
   public readonly rng: SeededRandom;
@@ -98,7 +122,14 @@ export class WorldState {
   private rateTimer = 0;
   private queryScratch: number[] = [];
 
-  constructor(seed = 2026) {
+  /** Rebuild a world from a saved snapshot (terrain regenerated from seed). */
+  public static fromSnapshot(s: WorldSnapshot): WorldState {
+    const world = new WorldState(s.seed, true);
+    world.importSnapshot(s);
+    return world;
+  }
+
+  constructor(seed = 2026, skipPopulation = false) {
     this.seed = seed;
     this.rng = new SeededRandom(seed);
     this.terrain = new TerrainData(seed);
@@ -128,6 +159,8 @@ export class WorldState {
       });
     }
 
+    if (skipPopulation) return;
+
     this.initFactions();
     this.generateResourcesAndWildlife();
     this.spawnInitialSettlements();
@@ -149,6 +182,88 @@ export class WorldState {
 
   private allocId(): number {
     return this.nextId++;
+  }
+
+  // ---- Persistence ----
+  public exportSnapshot(): WorldSnapshot {
+    const roads = new Uint8Array(this.terrain.roadMask.length);
+    for (let i = 0; i < roads.length; i++) {
+      roads[i] = Math.round(clamp(this.terrain.roadMask[i], 0, 1) * 255);
+    }
+    return {
+      seed: this.seed,
+      simTime: this.simTime,
+      currentYear: this.currentYear,
+      victory: this.victory,
+      sandboxContinue: this.sandboxContinue,
+      nextId: this.nextId,
+      fogTimer: this.fogTimer,
+      rateTimer: this.rateTimer,
+      rngState: this.rng.getState(),
+      factions: this.factions.map((f) => ({ ...f, researchedTechs: [...f.researchedTechs] })),
+      units: this.units,
+      buildings: this.buildings,
+      nodes: this.nodes,
+      wildlife: this.wildlife,
+      chronicle: this.chronicle,
+      fog: bytesToBase64(this.fogState),
+      roads: bytesToBase64(roads),
+    };
+  }
+
+  private importSnapshot(s: WorldSnapshot): void {
+    this.simTime = s.simTime;
+    this.currentYear = s.currentYear;
+    this.victory = s.victory ?? null;
+    this.sandboxContinue = !!s.sandboxContinue;
+    this.nextId = s.nextId;
+    this.fogTimer = s.fogTimer ?? 0;
+    this.rateTimer = s.rateTimer ?? 0;
+    this.rng.setState(s.rngState);
+
+    this.factions.length = 0;
+    for (const f of s.factions) {
+      this.factions.push({ ...f, researchedTechs: new Set(f.researchedTechs) });
+    }
+
+    const fill = <T extends { id: number }>(arr: T[], map: Map<number, T>, src: T[]) => {
+      arr.length = 0;
+      map.clear();
+      for (const item of src) {
+        arr.push(item);
+        map.set(item.id, item);
+      }
+    };
+    fill(this.units, this.unitById, s.units);
+    fill(this.buildings, this.buildingById, s.buildings);
+    fill(this.nodes, this.nodeById, s.nodes);
+    fill(this.wildlife, this.wildlifeById, s.wildlife);
+    this.chronicle.length = 0;
+    this.chronicle.push(...s.chronicle);
+
+    // Derived state: navigation blockers, spatial grids, population
+    for (const b of this.buildings) {
+      if (b.type !== 'farm') this.nav.setFootprintBlocked(b.x, b.z, b.radius, true);
+    }
+    this.rebuildNodeGrid();
+    this.nodesDirty = true;
+    for (let f = 0; f < this.factions.length; f++) this.recomputePopStats(f);
+
+    // Roads
+    const roads = base64ToBytes(s.roads);
+    if (roads.length === this.terrain.roadMask.length) {
+      for (let i = 0; i < roads.length; i++) this.terrain.roadMask[i] = roads[i] / 255;
+    }
+    this.terrain.roadDirty = true;
+
+    // Fog of War
+    const fog = base64ToBytes(s.fog);
+    if (fog.length === this.fogState.length) this.fogState.set(fog);
+    this.updateFogOfWar();
+    for (let i = 0; i < this.fogState.length; i++) {
+      this.fogSmooth[i] = this.fogState[i] === 2 ? 1.0 : this.fogState[i] === 1 ? 0.56 : 0.08;
+    }
+    this.packFogTexture();
   }
 
   private initFactions(): void {

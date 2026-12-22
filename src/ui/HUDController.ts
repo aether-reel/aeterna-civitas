@@ -20,6 +20,7 @@ import {
   UNIT_DEFS,
 } from '../data/CivilizationData';
 import { WorldState } from '../sim/WorldState';
+import { SaveState, SLOT_IDS, SlotId } from '../persistence/SaveManager';
 import { Minimap } from './Minimap';
 import { iconSpan, SVG_ICONS } from './SVGIcons';
 
@@ -42,6 +43,11 @@ export interface HUDCallbacks {
   onToggleTrade: (factionId: number) => void;
   onDeclareWar: (factionId: number) => void;
   onContinueSandbox: () => void;
+  onSaveSlot: (slotId: SlotId) => void;
+  onLoadSlot: (slotId: SlotId) => void;
+  onSignIn: () => void;
+  onSignOut: () => void;
+  onContinueLatest: () => void;
 }
 
 interface ActionBtnRef {
@@ -90,11 +96,17 @@ export class HUDController {
   private placeBannerEl!: HTMLElement;
   private diploModalEl!: HTMLElement;
   private diploBodyEl!: HTMLElement;
+  private saveModalEl!: HTMLElement;
+  private saveBodyEl!: HTMLElement;
+  private saveToastEl!: HTMLElement;
+  private saveToastTimer = 0;
+  private continueBtn!: HTMLButtonElement;
   private welcomeEl!: HTMLElement;
   private victoryEl!: HTMLElement;
   private victoryTitleEl!: HTMLElement;
   private victoryMsgEl!: HTMLElement;
   private diploOpen = false;
+  private saveOpen = false;
   private activePlacement: BuildingType | null = null;
 
   constructor(root: HTMLElement, world: WorldState, callbacks: HUDCallbacks) {
@@ -205,11 +217,27 @@ export class HUDController {
     diploBtn.append(iconSpan('diplomacy', 'svg-ico svg-ico-sm'), this.el('span', '', 'Diplo'));
     diploBtn.addEventListener('click', () => {
       this.diploOpen = !this.diploOpen;
+      if (this.diploOpen) {
+        this.saveOpen = false;
+        this.saveModalEl.classList.remove('open');
+      }
       this.diploModalEl.classList.toggle('open', this.diploOpen);
     });
 
+    const saveBtn = this.el('button', 'util-btn');
+    saveBtn.append(iconSpan('save', 'svg-ico svg-ico-sm'), this.el('span', '', 'Speicher'));
+    saveBtn.title = 'Spielstände (Cloud & Lokal)';
+    saveBtn.addEventListener('click', () => {
+      this.saveOpen = !this.saveOpen;
+      if (this.saveOpen) {
+        this.diploOpen = false;
+        this.diploModalEl.classList.remove('open');
+      }
+      this.saveModalEl.classList.toggle('open', this.saveOpen);
+    });
+
     this.fpsEl = this.el('div', 'fps-badge', '60 FPS');
-    util.append(this.timeBtn, this.qualityBtn, this.muteBtn, diploBtn, this.fpsEl);
+    util.append(this.timeBtn, this.qualityBtn, this.muteBtn, diploBtn, saveBtn, this.fpsEl);
 
     top.append(resStrip, epochCenter, util);
     this.root.appendChild(top);
@@ -311,6 +339,26 @@ export class HUDController {
     this.diploModalEl.append(dHead, this.diploBodyEl);
     this.root.appendChild(this.diploModalEl);
 
+    // 5b. Save/Load Drawer
+    this.saveModalEl = this.el('div', 'diplo-modal glass');
+    const sHead = this.el('div', 'action-header');
+    sHead.append(this.el('span', '', 'SPIELSTÄNDE'));
+    const sClose = this.el('button', 'util-btn', '✕');
+    sClose.addEventListener('click', () => {
+      this.saveOpen = false;
+      this.saveModalEl.classList.remove('open');
+    });
+    sHead.appendChild(sClose);
+    this.saveBodyEl = this.el('div');
+    this.saveBodyEl.style.display = 'flex';
+    this.saveBodyEl.style.flexDirection = 'column';
+    this.saveBodyEl.style.gap = '7px';
+    this.saveModalEl.append(sHead, this.saveBodyEl);
+    this.root.appendChild(this.saveModalEl);
+
+    this.saveToastEl = this.el('div', 'save-toast glass', '');
+    this.root.appendChild(this.saveToastEl);
+
     // 6. Welcome Overlay
     this.welcomeEl = this.el('div', 'welcome-overlay');
     const wCard = this.el('div', 'welcome-card glass');
@@ -333,6 +381,11 @@ export class HUDController {
     wCard.appendChild(cg);
 
     const wBtns = this.el('div', 'welcome-btns');
+    this.continueBtn = this.el('button', 'btn-start', 'Fortsetzen');
+    this.continueBtn.style.display = 'none';
+    this.continueBtn.addEventListener('click', () => {
+      this.cb.onContinueLatest();
+    });
     const startBtn = this.el('button', 'btn-start', 'Zivilisation führen');
     startBtn.addEventListener('click', () => {
       this.welcomeEl.classList.add('hidden');
@@ -340,7 +393,7 @@ export class HUDController {
     });
     const newBtn = this.el('button', 'btn-sec', 'Neue Welt');
     newBtn.addEventListener('click', () => this.cb.onNewWorld());
-    wBtns.append(startBtn, newBtn);
+    wBtns.append(this.continueBtn, startBtn, newBtn);
     wCard.appendChild(wBtns);
     this.welcomeEl.appendChild(wCard);
     this.root.appendChild(this.welcomeEl);
@@ -408,6 +461,131 @@ export class HUDController {
   public setMuted(muted: boolean): void {
     this.muteBtn.innerHTML = '';
     this.muteBtn.appendChild(iconSpan(muted ? 'mute' : 'volume', 'svg-ico svg-ico-sm'));
+  }
+
+  public hideWelcome(): void {
+    this.welcomeEl.classList.add('hidden');
+  }
+
+  public closeSaveDrawer(): void {
+    this.saveOpen = false;
+    this.saveModalEl.classList.remove('open');
+  }
+
+  public showSaveToast(text: string, isError = false): void {
+    this.saveToastEl.textContent = text;
+    this.saveToastEl.classList.toggle('error', isError);
+    this.saveToastEl.classList.add('show');
+    window.clearTimeout(this.saveToastTimer);
+    this.saveToastTimer = window.setTimeout(() => {
+      this.saveToastEl.classList.remove('show');
+    }, 2600);
+  }
+
+  public setSaveState(state: SaveState): void {
+    const hasAny = SLOT_IDS.some((id) => Boolean(state.slots[id]));
+    this.continueBtn.style.display = hasAny ? '' : 'none';
+
+    this.saveBodyEl.innerHTML = '';
+
+    // Account / storage card
+    const accCard = this.el('div', 'diplo-card');
+    const accRow = this.el('div', 'diplo-row');
+    const accLabel = this.el('div', 'save-account');
+    accLabel.appendChild(iconSpan('cloud', 'svg-ico svg-ico-sm'));
+    if (state.user) {
+      accLabel.appendChild(this.el('span', '', state.user.displayName));
+    } else if (!state.ready) {
+      accLabel.appendChild(this.el('span', '', 'Verbinde Cloud…'));
+    } else {
+      accLabel.appendChild(this.el('span', '', 'Nicht angemeldet (nur lokal)'));
+    }
+    const badge = this.el(
+      'span',
+      `tag ${state.user ? 'tag-cloud' : 'tag-local'}`,
+      state.user ? 'CLOUD' : 'LOKAL'
+    );
+    accRow.append(accLabel, badge);
+    accCard.appendChild(accRow);
+
+    const accActions = this.el('div', 'diplo-actions');
+    if (state.user) {
+      const outBtn = this.el('button', 'util-btn', 'Abmelden');
+      outBtn.disabled = state.busy;
+      outBtn.addEventListener('click', () => this.cb.onSignOut());
+      accActions.appendChild(outBtn);
+    } else {
+      const inBtn = this.el('button', 'util-btn active', 'Mit Google anmelden');
+      inBtn.disabled = state.busy || !state.ready;
+      inBtn.addEventListener('click', () => this.cb.onSignIn());
+      accActions.appendChild(inBtn);
+    }
+    accCard.appendChild(accActions);
+    this.saveBodyEl.appendChild(accCard);
+
+    if (state.error) {
+      this.saveBodyEl.appendChild(this.el('div', 'save-error', state.error));
+    }
+
+    // Slot cards
+    const slotLabels: Record<SlotId, string> = {
+      auto: 'Autosave (alle 60 s)',
+      slot1: 'Spielstand 1',
+      slot2: 'Spielstand 2',
+      slot3: 'Spielstand 3',
+    };
+    const dateFmt = new Intl.DateTimeFormat('de-DE', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    for (const id of SLOT_IDS) {
+      const meta = state.slots[id];
+      const card = this.el('div', 'diplo-card');
+      const row = this.el('div', 'diplo-row');
+      row.appendChild(this.el('strong', '', slotLabels[id]));
+      if (meta) {
+        const ts = meta.updatedAt ? dateFmt.format(meta.updatedAt) : '—';
+        row.appendChild(this.el('span', 'save-meta', ts));
+      }
+      card.appendChild(row);
+
+      if (meta) {
+        const kb = Math.max(1, Math.round(meta.payloadBytes / 1024));
+        card.appendChild(
+          this.el(
+            'div',
+            'save-meta',
+            `${meta.label} · ${meta.yearText} · ${meta.population} Einw. · ${kb} KB`
+          )
+        );
+      } else {
+        card.appendChild(this.el('div', 'save-meta', 'Leer'));
+      }
+
+      const acts = this.el('div', 'diplo-actions');
+      if (id !== 'auto') {
+        const saveSlotBtn = this.el('button', 'util-btn', meta ? 'Überschreiben' : 'Speichern');
+        saveSlotBtn.disabled = state.busy;
+        saveSlotBtn.addEventListener('click', () => this.cb.onSaveSlot(id));
+        acts.appendChild(saveSlotBtn);
+      } else {
+        const saveAutoBtn = this.el('button', 'util-btn', 'Jetzt sichern');
+        saveAutoBtn.disabled = state.busy;
+        saveAutoBtn.addEventListener('click', () => this.cb.onSaveSlot('auto'));
+        acts.appendChild(saveAutoBtn);
+      }
+      if (meta) {
+        const loadBtn = this.el('button', 'util-btn active', 'Laden');
+        loadBtn.disabled = state.busy;
+        loadBtn.addEventListener('click', () => this.cb.onLoadSlot(id));
+        acts.appendChild(loadBtn);
+      }
+      card.appendChild(acts);
+      this.saveBodyEl.appendChild(card);
+    }
   }
 
   public update(world: WorldState, sel: SelectionState, fps: number): void {

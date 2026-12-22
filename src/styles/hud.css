@@ -603,6 +603,66 @@ body {
   display: flex;
 }
 
+.save-account {
+  font-size: 11px;
+  color: #e6dfd0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.save-meta {
+  font-size: 10px;
+  color: #b4bac4;
+  line-height: 1.35;
+}
+
+.save-error {
+  font-size: 10px;
+  color: #fca5a5;
+  background: rgba(220, 74, 74, 0.14);
+  border: 1px solid rgba(220, 74, 74, 0.35);
+  border-radius: 7px;
+  padding: 6px 8px;
+}
+
+.save-toast {
+  position: absolute;
+  top: 54px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 99px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #f0d084;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+  z-index: 40;
+}
+
+.save-toast.show {
+  opacity: 1;
+}
+
+.save-toast.error {
+  color: #fca5a5;
+  border-color: rgba(220, 74, 74, 0.55);
+}
+
+.tag-cloud { background: rgba(80, 158, 224, 0.24); color: #9ed2fa; }
+.tag-local { background: rgba(224, 182, 82, 0.2); color: #f6dc90; }
+
+.util-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .diplo-card {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(218, 184, 114, 0.14);

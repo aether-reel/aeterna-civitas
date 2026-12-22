@@ -21,6 +21,7 @@ import { ParticleSystem } from './graphics/ParticleSystem';
 import { createProceduralTextures } from './graphics/ProceduralTextures';
 import { SceneManager } from './graphics/SceneManager';
 import { UnitRenderer } from './graphics/UnitRenderer';
+import { SaveExtras, SaveManager, SLOT_IDS, SlotId } from './persistence/SaveManager';
 import { AIController } from './sim/AIController';
 import { WorldState } from './sim/WorldState';
 import { HUDController } from './ui/HUDController';
@@ -30,6 +31,7 @@ class GameApp {
   private readonly hudRoot = document.getElementById('hud-root')!;
   private readonly sound = new SoundEngine();
   private readonly textures = createProceduralTextures();
+  private readonly saves = new SaveManager();
 
   private sceneMgr: SceneManager;
   private assets!: LoadedAssets;
@@ -71,6 +73,7 @@ class GameApp {
   private suppressContextMenuUntil = 0;
   private lastHudTime = 0;
   private lastMinimapTime = 0;
+  private autoSaveTimer = 0;
   private rafId = 0;
   private lastFrameTime = performance.now();
 
@@ -103,22 +106,28 @@ class GameApp {
 
     loaderEl.remove();
     this.initWorld(2026);
+    this.saves.onChange((s) => this.hud?.setSaveState(s));
     this.bindInput();
     this.loop(performance.now());
   }
 
   private initWorld(seed: number): void {
-    // Clear previous 3D groups when regenerating a new world
+    this.attachWorld(new WorldState(seed));
+  }
+
+  private attachWorld(world: WorldState, extras?: SaveExtras, skipWelcome = false): void {
+    // Clear previous 3D groups when regenerating or loading a world
     while (this.sceneMgr.scene.children.length > 0) {
       this.sceneMgr.scene.remove(this.sceneMgr.scene.children[0]);
     }
     this.camCtrl?.dispose();
 
-    this.world = new WorldState(seed);
+    this.world = world;
     this.ai = new AIController();
     this.selection = { kind: 'none', unitIds: [], buildingId: null, resourceId: null };
     this.selectedIdSet.clear();
     this.placementType = null;
+    this.autoSaveTimer = 0;
 
     this.env = new EnvironmentRenderer(this.sceneMgr.scene, this.world, this.textures);
     this.foliage = new FoliageAndResources(
@@ -140,7 +149,11 @@ class GameApp {
     );
 
     this.camCtrl = new CameraController(this.sceneMgr.camera, this.sceneMgr.renderer.domElement);
-    this.camCtrl.jumpTo(this.world.factions[0].spawnX, this.world.factions[0].spawnZ);
+    if (extras) {
+      this.camCtrl.jumpTo(extras.camX, extras.camZ);
+    } else {
+      this.camCtrl.jumpTo(this.world.factions[0].spawnX, this.world.factions[0].spawnZ);
+    }
 
     this.hud = new HUDController(this.hudRoot, this.world, {
       onStartGame: () => {
@@ -234,14 +247,90 @@ class GameApp {
       onContinueSandbox: () => {
         this.world.sandboxContinue = true;
       },
+      onSaveSlot: (slotId) => {
+        this.sound.unlock();
+        void this.saveToSlot(slotId, false);
+      },
+      onLoadSlot: (slotId) => {
+        this.sound.unlock();
+        void this.loadFromSlot(slotId);
+      },
+      onSignIn: () => {
+        this.sound.unlock();
+        void this.saves.signIn();
+      },
+      onSignOut: () => {
+        this.sound.unlock();
+        void this.saves.signOut();
+      },
+      onContinueLatest: () => {
+        this.sound.unlock();
+        void this.continueLatest();
+      },
     });
 
     this.hud.minimap.onJump = (x, z) => this.camCtrl.jumpTo(x, z);
     this.hud.minimap.onRightClickMove = (x, z) => this.issueMoveOrder(x, z);
     this.hud.setQualityLabel(this.quality);
     this.hud.setTimeLabel(this.timePreset);
+    this.hud.setSaveState(this.saves.state);
+    if (skipWelcome) {
+      this.hud.hideWelcome();
+      this.started = true;
+    }
     this.hud.update(this.world, this.selection, 60);
     this.hud.minimap.draw(this.world, this.camCtrl.getViewportGroundCorners());
+  }
+
+  private getSaveExtras(): SaveExtras {
+    return {
+      camX: this.camCtrl.target.x,
+      camZ: this.camCtrl.target.z,
+    };
+  }
+
+  private async saveToSlot(slotId: SlotId, silent: boolean): Promise<void> {
+    if (!this.world || this.saves.state.busy) return;
+    try {
+      await this.saves.save(slotId, this.world, this.getSaveExtras());
+      if (!silent) this.sound.playClick();
+      const where = this.saves.isCloud ? 'in der Cloud' : 'lokal';
+      const label = slotId === 'auto' ? 'Automatisch gespeichert' : 'Spielstand gespeichert';
+      this.hud.showSaveToast(`${label} (${where}).`);
+    } catch (err) {
+      if (!silent) {
+        const msg = err instanceof Error ? err.message : 'Speichern fehlgeschlagen.';
+        this.hud.showSaveToast(msg, true);
+      }
+    }
+  }
+
+  private async loadFromSlot(slotId: SlotId): Promise<void> {
+    try {
+      const payload = await this.saves.load(slotId);
+      const loadedWorld = WorldState.fromSnapshot(payload.world);
+      this.attachWorld(loadedWorld, payload.extras, true);
+      this.sound.playBuildComplete();
+      this.hud.showSaveToast('Spielstand geladen.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Laden fehlgeschlagen.';
+      this.hud.showSaveToast(msg, true);
+    }
+  }
+
+  private async continueLatest(): Promise<void> {
+    let best: SlotId | null = null;
+    let bestTime = -1;
+    for (const id of SLOT_IDS) {
+      const m = this.saves.state.slots[id];
+      if (!m) continue;
+      const t = m.updatedAt?.getTime() ?? 0;
+      if (t >= bestTime) {
+        bestTime = t;
+        best = id;
+      }
+    }
+    if (best) await this.loadFromSlot(best);
   }
 
   private raycastTerrain(clientX: number, clientY: number): THREE.Vector3 | null {
@@ -270,6 +359,11 @@ class GameApp {
       this.isRightPointerDown = false;
       this.rightDidDrag = false;
       this.boxEl.style.display = 'none';
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden' && this.started) {
+        void this.saveToSlot('auto', true);
+      }
     });
 
     dom.addEventListener('pointerdown', (e) => {
@@ -701,6 +795,15 @@ class GameApp {
       this.world.step(simDt);
       if (this.started) this.ai.update(this.world, simDt);
       this.drainSimEvents();
+    }
+
+    // 2b. Periodic cloud/local autosave (every 60s real time while playing)
+    if (this.started) {
+      this.autoSaveTimer += rawDt;
+      if (this.autoSaveTimer >= 60) {
+        this.autoSaveTimer = 0;
+        void this.saveToSlot('auto', true);
+      }
     }
 
     // 3. 3D Visual updates
